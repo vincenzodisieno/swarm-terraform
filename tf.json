@@ -1,0 +1,25 @@
+{
+  "_comment": [
+    "Defaults for every directory. A directory overrides any of these by having a",
+    "tf.json of its own: top-level keys replace, and env merges key by key, so one",
+    "variable can be added without restating the rest.",
+    "",
+    "secret_paths are read in order and merged. The store is split by who owns a",
+    "value rather than by who reads it: the Hetzner token belongs to the",
+    "infrastructure and is read by Terraform and Ansible alike, while the Cloudflare",
+    "token belongs to Terraform alone.",
+    "",
+    "Nothing here is secret. It names the store and the paths; the values never",
+    "touch the checkout."
+  ],
+  "bao_addr": "https://bao.vincenzodisieno.org",
+  "bao_user": "vincenzo",
+  "env": {
+    "s3_access_key": "AWS_ACCESS_KEY_ID",
+    "s3_secret_key": "AWS_SECRET_ACCESS_KEY"
+  },
+  "secret_paths": [
+    "infra",
+    "terraform"
+  ]
+}
