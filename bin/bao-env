@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""
+Print the environment one directory needs, fetched from OpenBao.
+
+    bin/bao-env hetzner/infrastructure
+
+Emitted as `export NAME='value'` lines for a shell to evaluate - see bin/tf,
+which is what you normally run. Kept apart from that wrapper so the password
+never travels through a shell: it is read here and posted straight to the API.
+
+Which secrets a directory needs is declared in tf.json, layered: the one at the
+repository root holds the defaults, and a directory overrides any key by having
+its own. `env` merges key by key, so a directory can add one variable without
+restating the others. Neither file holds a value - only the name of the path to
+read and what to call what comes back.
+
+Standard library only, on purpose: a machine needs nothing installed but Python
+and Terraform. No CLI to fetch, no package that may not exist for whatever
+distribution is in front of you.
+"""
+
+import getpass
+import json
+import os
+import pathlib
+import shlex
+import sys
+import urllib.error
+import urllib.request
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+
+def load_config(directory):
+    """Root defaults, then the directory's own on top."""
+    config = {"env": {}, "secret_paths": []}
+    for candidate in (ROOT / "tf.json", ROOT / directory / "tf.json"):
+        if not candidate.exists():
+            continue
+        try:
+            layer = json.loads(candidate.read_text())
+        except json.JSONDecodeError as error:
+            sys.exit(f"{candidate}: {error}")
+        merged_env = {**config["env"], **layer.get("env", {})}
+        config.update(layer)
+        config["env"] = merged_env
+    return config
+
+
+def call(addr, path, token=None, body=None):
+    request = urllib.request.Request(f"{addr}/v1/{path}")
+    if token:
+        request.add_header("X-Vault-Token", token)
+    payload = None
+    if body is not None:
+        payload = json.dumps(body).encode()
+        request.add_header("Content-Type", "application/json")
+    try:
+        with urllib.request.urlopen(request, payload, timeout=15) as response:
+            return json.load(response)
+    except urllib.error.HTTPError:
+        raise
+    except urllib.error.URLError as error:
+        sys.exit(f"cannot reach OpenBao at {addr} ({error.reason}). Is the VPN up?")
+
+
+def interactive():
+    """Whether a password can be asked for.
+
+    Not `stdin.isatty()`: Ansible's `pipe` lookup hands this process a stdin of
+    its own, so that check says no while a perfectly good terminal is attached.
+    `getpass` reads from /dev/tty rather than from stdin for exactly this reason,
+    so the honest question is whether that device can be opened.
+    """
+    try:
+        with open("/dev/tty"):
+            return True
+    except OSError:
+        return False
+
+
+def session(addr, user, token_file):
+    token = os.environ.get("BAO_TOKEN", "")
+    if not token and token_file.exists():
+        token = token_file.read_text().strip()
+
+    if token:
+        try:
+            call(addr, "auth/token/lookup-self", token)
+            return token
+        except urllib.error.HTTPError:
+            pass
+
+    if not interactive():
+        sys.exit("no valid OpenBao session and no terminal to ask for a password; set BAO_TOKEN")
+
+    print(f"OpenBao session absent or expired; logging in as {user}.", file=sys.stderr)
+    password = getpass.getpass(f"Password for {user}: ")
+    try:
+        answer = call(addr, f"auth/userpass/login/{user}", body={"password": password})
+    except urllib.error.HTTPError as error:
+        sys.exit("login refused" if error.code == 400 else f"login failed: {error}")
+
+    token = answer["auth"]["client_token"]
+    token_file.touch(mode=0o600)
+    token_file.write_text(token + "\n")
+    return token
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit("usage: bao-env <directory>")
+
+    directory = sys.argv[1].rstrip("/")
+    if not (ROOT / directory).is_dir():
+        sys.exit(f"no such directory: {directory}")
+
+    if not (ROOT / directory / "tf.json").exists():
+        sys.exit(f"{directory} has no tf.json of its own, so it is not an environment")
+
+    config = load_config(directory)
+    if not config["env"]:
+        sys.exit(f"{directory} declares no secrets; add an `env` block to its tf.json")
+
+    addr = os.environ.get("BAO_ADDR", config["bao_addr"]).rstrip("/")
+    user = os.environ.get("BAO_USER", config["bao_user"])
+    paths = config["secret_paths"]
+
+    token_file = pathlib.Path(
+        os.environ.get("BAO_TOKEN_FILE", pathlib.Path.home() / ".bao-token")
+    )
+
+    token = session(addr, user, token_file)
+
+    held = {}
+    for path in paths:
+        try:
+            held.update(call(addr, f"secret/data/{path}", token)["data"]["data"])
+        except urllib.error.HTTPError as error:
+            sys.exit(f"cannot read secret/{path}: {error}")
+
+    missing = [key for key in config["env"] if not held.get(key)]
+    if missing:
+        sys.exit(f"missing from secret/{{{','.join(paths)}}}: {', '.join(missing)}")
+
+    for key, name in config["env"].items():
+        print(f"export {name}={shlex.quote(held[key])}")
+
+
+main()

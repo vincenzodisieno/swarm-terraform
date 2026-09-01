@@ -1,0 +1,13 @@
+{
+  "_comment": [
+    "What this directory needs on top of the defaults at the repository root.",
+    "It reads the same secret path; another environment with credentials of its",
+    "own would set `secret_path` here and leave everything else alone."
+  ],
+
+  "env": {
+    "hcloud_token": "TF_VAR_hcloud_token",
+    "cloudflare_token": "TF_VAR_cloudflare_token",
+    "cloudflare_zone_id": "TF_VAR_cloudflare_zone_id"
+  }
+}
