@@ -42,3 +42,14 @@ resource "cloudflare_dns_record" "this" {
 
   content = each.value.target == "private" ? module.cluster.servers[each.value.server].private_ip : module.cluster.servers[each.value.server].public_ip
 }
+
+# Search Console domain verification. On the apex so the claim covers every
+# subdomain. Public by design: it is served to anyone who queries the DNS.
+resource "cloudflare_dns_record" "search_console" {
+  zone_id = var.cloudflare_zone_id
+  name    = "vincenzodisieno.org"
+  type    = "TXT"
+  ttl     = 1
+
+  content = "google-site-verification=g3qfWAIGu3bCY2IR5Er4Dhy_SIQaX4hha2kD9_773iU"
+}
