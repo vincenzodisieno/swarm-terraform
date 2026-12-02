@@ -1,9 +1,15 @@
+#!/usr/bin/env bash
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 
 usage() {
-    sed -n '3,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//' >&2
+    cat >&2 <<'USAGE'
+Run terraform in one directory with the environment it needs from OpenBao.
+
+    bin/tf <command> <directory> [terraform args...]
+    bin/tf plan hetzner/infrastructure
+USAGE
     exit 1
 }
 
