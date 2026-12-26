@@ -1,5 +1,10 @@
 locals {
   dns_records = {
+    starflash = {
+      target = "public"
+      server = "infrastructure1"
+    }
+    # The site's first name: it only redirects to the one above.
     metanalysis = {
       target = "public"
       server = "infrastructure1"
