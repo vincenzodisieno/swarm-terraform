@@ -79,3 +79,13 @@ resource "cloudflare_dns_record" "starflash" {
 
   content = module.cluster.servers["infrastructure1"].public_ip
 }
+
+# Proves to Google that the domain is ours. It stays: Search Console checks it again.
+resource "cloudflare_dns_record" "starflash_search_console" {
+  zone_id = data.cloudflare_zone.starflash.zone_id
+  name    = "starflash.app"
+  type    = "TXT"
+  ttl     = 1
+
+  content = "google-site-verification=AVGbxlU90BiBtrwIcUGQc1iVje4YjDvTgV6Eu-3vqzU"
+}
