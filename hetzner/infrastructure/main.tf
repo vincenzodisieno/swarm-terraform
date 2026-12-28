@@ -78,7 +78,7 @@ module "cluster" {
     internals = {
       size    = 10
       server  = "infrastructure1"
-      subdirs = ["traefik", "openbao", "wireguard", "garage", "vaultwarden"]
+      subdirs = ["traefik", "openbao", "wireguard", "garage", "vaultwarden", "backups"]
     }
 
     metanalysis = {

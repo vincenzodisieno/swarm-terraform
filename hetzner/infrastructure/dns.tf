@@ -58,3 +58,24 @@ resource "cloudflare_dns_record" "search_console" {
 
   content = "google-site-verification=g3qfWAIGu3bCY2IR5Er4Dhy_SIQaX4hha2kD9_773iU"
 }
+
+# The site's own domain. Looked up by name, so no zone id has to be handed in: the
+# token can read this zone and vincenzodisieno.org, and no other.
+data "cloudflare_zone" "starflash" {
+  filter = {
+    name = "starflash.app"
+  }
+}
+
+resource "cloudflare_dns_record" "starflash" {
+  # The bare domain is the site; www only redirects to it.
+  for_each = toset(["starflash.app", "www.starflash.app"])
+
+  zone_id = data.cloudflare_zone.starflash.zone_id
+  name    = each.key
+  type    = "A"
+  ttl     = 1
+  proxied = false
+
+  content = module.cluster.servers["infrastructure1"].public_ip
+}
